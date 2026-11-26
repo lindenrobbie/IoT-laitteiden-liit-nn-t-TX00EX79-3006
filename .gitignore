@@ -6,3 +6,15 @@ node_modules/
 !.env.example
 *_secrets.txt
 npm-debug.log*
+
+# firmware build output (any build folder, pico2w, picow, etc)
+firmware/build*/
+
+# course library repo, cloned separately (url + revision go in the readme)
+firmware/libs/pico-libs/
+
+# windows download markers
+*:Zone.Identifier
+
+# editor settings
+.vscode/

@@ -2,154 +2,43 @@
 Course for school, full stack embedded / IoT, endpoint to endpoint
 
 
-## Ex3 answers
+## Ex4 answers
 
-### Test 1: Start broker, Express, and simulated device
+1. How does pico-display decide which drivers to build, and why must those options be set
+before add_subdirectory()?
 
-All connect: device prints readings.
+The display library has an ON/OFF setting for each screen type. It only builds the ones set to ON. I turned on
+only SSD1306. The settings must come first because add_subdirectory() reads them right away.
 
-### Test 2: Open YOUR dashboard at http://localhost:3000/
+2. What are the separate responsibilities of PicoI2CBus, PicoI2CDevice, and the abstract 
+i2c_device interface?
 
-Yes, it changes from the device simulation's sent values:
+PicoI2CBus sets up the wires (pins 14/15, speed). PicoI2CDevice talks to one chip on those wires (address 0x3C).
+i2c_device is just a list of functions a device must have, so the screen code works with any I2C device.
 
-```
-...
-Sent 23.7 °C
-Sent 26.6 °C
-Sent 19.9 °C
-Sent 21.2 °C
-Sent 24.5 °C
-Sent 21.2 °C
-Sent 28 °C
-Sent 27.7 °C
-...
-```
+3. Why is alarm_logic a separate CMake target, and what does the alarm_logic namespace
+accomplish?
 
-### Test 3: GET /api/state
+alarm_logic is its own library so the alarm rules stay separate from the hardware code. That means it can be
+tested and reused alone. The namespace (alarm_logic::) stops its names from clashing with other code.
 
-Yes:
 
-```json
-{
-  "temperatureC": 27.7,
-  "lowAlarmC": 15,
-  "highAlarmC": 30,
-  "alarmStatus": "NORMAL",
-  "updatedAt": "2026-11-05T15:36:12.109Z",
-  "mqttConnected": true,
-  "pendingAlarms": null
-}
-```
+4. What does PUBLIC mean for a CMake library’s include directories?
 
-### Test 4: Valid alarm form submission
+PUBLIC means the include folder is shared with anyone who uses the library. That's why main.cpp can include
+alarm_logic.hpp.
 
-low=18, high=32:
+5. What does CMake do, what does Ninja do, and what do the compiler and linker do?
 
-```
-"pending form submission"
-3s later:
-"alarm limits confirmed"
-threshold updated to 18/32
-HTTP 202 returned
-```
+CMake makes the build plan. Ninja runs the plan. The compiler turns each .cpp into machine code. The linker joins
+it all into one .elf file.
 
-### Test 5: Invalid lowAlarmC >= highAlarmC
+6. Why do we use an ELF for source-level debugging rather than only a raw binary image?
 
-Frontend denies it, also tested curl PUT change to invalid, backend also denies it.
+The ELF has names and line numbers, so the debugger can show functions, code lines and variables. A .bin is only
+raw bytes.
 
-### Test 6: Publish malformed telemetry JSON
+7. What would need to change in replace the simulated values?
 
-Input:
-
-```bash
-mosquitto_pub -h 127.0.0.1 -t 'iot/pico1/telemetry' -m 'not json'
-```
-
-Output:
-
-```
-"Bad JSON: Unexpected token o in JSON at position 1"
-```
-
-### Test 7: Stop simulated device, then change alarms
-
-Input:
-
-```
-Ctrl+C (kill)
-```
-
-Output:
-
-```
-"Pending device confirmation" (in frontend)
-```
-
-### Test 8: Stop broker, then change alarms
-
-Input(s):
-
-```bash
-sudo systemctl stop mosquitto
-```
-
-Submitted new alarm values in browser.
-
-Output(s):
-
-```
-Server returned 503 "MQTT not connected"
-No false claim of success
-```
-
-### Test 9: Open two browsers
-
-Both tabs polled `/api/state` every 3s. Both showed the same server-reported values. Up to 3s delay between tabs (polling offset), but sync eventually.
-
-### Q1: What is the difference between an MQTT broker and the Express backend?
-
-MQTT broker handles the connection between MCU and web server, web server handles both ways.
-
-```
-Browser <-HTTP-> Express server <-MQTT-> Mosquitto Broker <-MQTT-> Simulated device
-```
-
-### Q2: Why does the browser still use HTTP rather than talking directly to the broker?
-
-Because the broker cannot handle HTTP requests, it uses it's own minimal protocol meant for IoT devices (MQTT).
-
-AND browsers don't natively understand MQTT.
-
-AND the server needs to validate, log, control a device.
-
-### Q3: How is an MQTT topic different from an HTTP URL path?
-
-HTTP URL: locates resource from server (Universal Resource Locator), response/request.
-
-MQTT topic: a publish/subscribe channel (not youtube). Publisher sends, anyone subbed receives. (like a radio, anyone can join in but broadcaster doesn't know who be listenin).
-
-### Q4: What does QoS 1 promise, and what does it not prove about an alarm change?
-
-QoS 1 = Quality of Service level 1.
-
-Proves:
-It guarantees the broker delivers the message at least once. The publisher gets a confirmation from the broker.
-
-Not proves:
-Device actually applied the thresholds. The device might be offline, busy, or reject the values.
-
-### Q5: Why should the backend wait for alarms/reported before declaring an alarm value applied?
-
-Because `alarms/set` is a one way request, the server publishes and hopes the device gets it. But if the device is offline, busy, or reject the values for its own reasons. (A heartbeat check might be kinda cool for this).
-
-### Q6: Why should a dashboard show timestamps or connection status for old readings?
-
-A temperature from 5 minutes ago is useless if the device is offline. No timestamp? User sees 23.4°C and may assume it's up2date (when its not).
-
-### Q7: What would happen if the same MQTT telemetry payload arrived twice?
-
-Nothing bad, server (should) parse it, validate it, etc. Same temperature, same alarmStatus, `updatedAt` gets a new timestamp.
-
-### Q8: Why does the simulated device calculate alarmStatus instead of maintaining independent alarm states in the browser and server?
-
-Device has the real sensor and the actually-applied thresholds. It all would cause big disagreement if browser and server each computed their own.
+The fake temperature list gets replaced by the real sensor, and the fixed 15/30 come from MQTT instead.
+alarm_logic doesn't change.
