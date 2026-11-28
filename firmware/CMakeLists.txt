@@ -21,10 +21,25 @@ option(PICO_DISPLAY_ST7789 "Build ST7789 driver" OFF)
 
 add_subdirectory(libs/pico-libs/pico-i2c)
 add_subdirectory(libs/pico-libs/pico-display)
+add_subdirectory(libs/pico-libs/pio_encoder)
 add_subdirectory(lib/alarm_logic)
 
 add_executable(iot_device src/main.cpp)
-target_link_libraries(iot_device PRIVATE pico_stdlib pico_i2c pico_display alarm_logic)
+
+
+target_link_libraries(iot_device PRIVATE
+      pico_stdlib
+      pico_i2c
+      pico_display
+      alarm_logic
+      hardware_adc
+      hardware_gpio
+      pio_encoder
+  )
+
+
+target_include_directories(iot_device PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
 # TODO D: Link pico_i2c, pico_display, and alarm_logic to iot_device.
 
 pico_enable_stdio_usb(iot_device 1)
