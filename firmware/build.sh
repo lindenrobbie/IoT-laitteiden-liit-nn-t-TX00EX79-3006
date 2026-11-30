@@ -1,47 +1,121 @@
 #!/bin/bash
-# build the firmware, optionally flash it over swd with the debug probe
-# usage: ./build.sh                build for pico 2 w
-#        ./build.sh flash          build and flash pico 2 w
-#        ./build.sh flash picow    build and flash the original pico w
-#        ./build.sh build picow    build only, original pico w
+  # build / flash the firmware for the Pico W (rp2040)
+  #
+  # usage: ./build.sh <platform> <command>
+  #   platform: wsl | ubuntu
+  #   command:  build | flash | clean
+  #
+  # examples:
+  #   ./build.sh wsl build
+  #   ./build.sh ubuntu flash
+  set -euo pipefail
 
-ACTION="$1"
-BOARD="${2:-pico2w}"
+  # ---------- config ----------
+  BUILD_DIR="build"
+  SDK_BOARD="pico_w"
+  ELF="$BUILD_DIR/iot_device.elf"
+  OCD_TARGET="target/rp2040.cfg"
+  OCD_IFACE="interface/cmsis-dap.cfg"
+  OCD_SPEED="5000"
 
-if [ "$BOARD" = "picow" ]
-then
-    BUILD_DIR="build-picow"
-    SDK_BOARD="pico_w"
-    TARGET_CFG="rp2040.cfg"
-else
-    BUILD_DIR="build-pico2w"
-    SDK_BOARD="pico2_w"
-    TARGET_CFG="rp2350.cfg"
-fi
+  WIN_OCD="/mnt/c/pico/openocd"   # wsl: windows openocd install
 
-cd "$(dirname "$0")" || exit 1
+  LIBS_DIR="libs/pico-libs"
+  LIBS_URL="https://gitlab.metropolia.fi/josephh/pico-libs.git"
+  LIBS_REV="70eddfefcc7dcc64f44a26d71a4cd8e7bbe6c607"   # same as README
 
-# set up the build folder the first time
-if [ ! -d "$BUILD_DIR" ]
-then
-    cmake -S . -B "$BUILD_DIR" -G Ninja -DPICO_BOARD="$SDK_BOARD" || exit 1
-fi
+  # ---------- helpers ----------
+  usage()
+  {
+      echo "usage: $0 <wsl|ubuntu> <build|flash|clean>"
+      exit 1
+  }
 
-echo "building for $SDK_BOARD in $BUILD_DIR"
-cmake --build "$BUILD_DIR" || exit 1
+  die()
+  {
+      echo "error: $*"
+      exit 1
+  }
 
-if [ "$ACTION" != "flash" ]
-then
-    echo "build ok (use ./build.sh flash [picow] to also flash)"
-    exit 0
-fi
+  need()
+  {
+      command -v "$1" >/dev/null || die "missing $1 -> $2"
+  }
 
-# flash over swd with the windows openocd (debug probe, no bootsel)
-OCD="/mnt/c/pico/openocd"
-SCRIPTS="$(wslpath -m "$OCD/scripts")"
-ELF="$(wslpath -m "$BUILD_DIR/iot_device.elf")"
+  # ---------- setup ----------
+  check_tools()
+  {
+      need cmake             "sudo apt install cmake"
+      need ninja             "sudo apt install ninja-build"
+      need git               "sudo apt install git"
+      need arm-none-eabi-gcc "sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib"
 
-"$OCD/bin/openocd.exe" -s "$SCRIPTS" \
-    -f interface/cmsis-dap.cfg -f "target/$TARGET_CFG" \
-    -c "adapter speed 5000" \
-    -c "program $ELF verify reset exit"
+      export PICO_SDK_PATH="${PICO_SDK_PATH:-$HOME/pico/pico-sdk}"
+      [ -f "$PICO_SDK_PATH/pico_sdk_init.cmake" ] \
+          || die "pico-sdk not found at $PICO_SDK_PATH"
+  }
+
+  ensure_libs()
+  {
+      [ -d "$LIBS_DIR" ] && return
+      echo "cloning pico-libs @ ${LIBS_REV:0:7}"
+      git clone -q "$LIBS_URL" "$LIBS_DIR"
+      git -C "$LIBS_DIR" checkout -q "$LIBS_REV"
+  }
+
+  # ---------- commands ----------
+  cmd_build()
+  {
+      check_tools
+      ensure_libs
+      if [ ! -f "$BUILD_DIR/build.ninja" ]
+      then
+          cmake -S . -B "$BUILD_DIR" -G Ninja -DPICO_BOARD="$SDK_BOARD"
+      fi
+      cmake --build "$BUILD_DIR"
+      echo "build ok: $ELF"
+  }
+
+  cmd_clean()
+  {
+      rm -rf "$BUILD_DIR"
+      echo "removed $BUILD_DIR"
+  }
+
+  flash_wsl()
+  {
+      [ -x "$WIN_OCD/bin/openocd.exe" ] || die "no openocd.exe in $WIN_OCD"
+      "$WIN_OCD/bin/openocd.exe" \
+          -s "$(wslpath -m "$WIN_OCD/scripts")" \
+          -f "$OCD_IFACE" -f "$OCD_TARGET" \
+          -c "adapter speed $OCD_SPEED" \
+          -c "program $(wslpath -m "$ELF") verify reset exit"
+  }
+
+  flash_ubuntu()
+  {
+      need openocd "sudo apt install openocd"
+      openocd \
+          -f "$OCD_IFACE" -f "$OCD_TARGET" \
+          -c "adapter speed $OCD_SPEED" \
+          -c "program $ELF verify reset exit"
+  }
+
+  # ---------- main ----------
+  [ $# -eq 2 ] || usage
+  PLATFORM="$1"
+  COMMAND="$2"
+
+  case "$PLATFORM" in
+      wsl|ubuntu) ;;
+      *) usage ;;
+  esac
+
+  cd "$(dirname "$0")"
+
+  case "$COMMAND" in
+      build) cmd_build ;;
+      clean) cmd_clean ;;
+      flash) cmd_build; "flash_$PLATFORM" ;;
+      *)     usage ;;
+  esac
