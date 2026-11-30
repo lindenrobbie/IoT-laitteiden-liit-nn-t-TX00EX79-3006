@@ -1,5 +1,7 @@
-app_secrets.txt
+# secrets
+firmware/include/secrets.hpp
 
+#node modules
 node_modules/
 .env
 .env.*

@@ -22,9 +22,21 @@ option(PICO_DISPLAY_ST7789 "Build ST7789 driver" OFF)
 add_subdirectory(libs/pico-libs/pico-i2c)
 add_subdirectory(libs/pico-libs/pico-display)
 add_subdirectory(libs/pico-libs/pio_encoder)
+add_subdirectory(libs/pico-libs/pico-mqtt)
 add_subdirectory(lib/alarm_logic)
 
-add_executable(iot_device src/main.cpp)
+set(PAHO_SRC ${CMAKE_CURRENT_SOURCE_DIR}/libs/pico-libs/pico-mqtt/paho.mqtt.embedded-c/MQTTPacket/src)
+
+add_executable(iot_device
+      src/main.cpp
+      ${PAHO_SRC}/MQTTPacket.c
+      ${PAHO_SRC}/MQTTFormat.c
+      ${PAHO_SRC}/MQTTSerializePublish.c
+      ${PAHO_SRC}/MQTTDeserializePublish.c
+      ${PAHO_SRC}/MQTTConnectClient.c
+      ${PAHO_SRC}/MQTTSubscribeClient.c
+      ${PAHO_SRC}/MQTTUnsubscribeClient.c
+  )
 
 
 target_link_libraries(iot_device PRIVATE
