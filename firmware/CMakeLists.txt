@@ -34,6 +34,7 @@ target_link_libraries(iot_device PRIVATE
       alarm_logic
       hardware_adc
       hardware_gpio
+      hardware_pwm
       pio_encoder
   )
 

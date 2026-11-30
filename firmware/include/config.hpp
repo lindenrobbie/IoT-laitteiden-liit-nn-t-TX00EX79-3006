@@ -2,19 +2,34 @@
 #define CONFIG_HPP
 
 // Hardware
-#define OLED_I2C_BUS 1
-#define OLED_SDA_PIN 14
-#define OLED_SCL_PIN 15
-#define OLED_I2C_FREQ 400000
-#define OLED_ADDR 0x3C
+constexpr int   OLED_I2C_BUS        = 1;
+constexpr int   OLED_I2C_FREQ       = 400000;
+constexpr int   OLED_ADDR           = 0x3C;
 
 // Alarm thresholds
-#define LOW_TEMP_C 15.0f
-#define HIGH_TEMP_C 30.0f
-#define SHOW_MS 2000
+constexpr float LOW_TEMP_C          = 15.0f;
+constexpr float HIGH_TEMP_C         = 30.0f;
+constexpr int   SHOW_MS             = 2000;
 
-// Test values
-constexpr float test_temps[] = {23.4f, 15.0f, 10.0f, 30.0f, 32.0f};
-constexpr int test_temps_len = sizeof(test_temps) / sizeof(test_temps[0]);
+// UI
+constexpr int   DEBOUNCE_MS         = 25;
+constexpr float STEP_C              = 0.5f;  // per knob click
+constexpr int   REJECT_MS           = 2000;  // how long "REJECTED" shows
+
+// Permitted threshold range: indoor monitoring.
+// RP2040 sensor is rough (+-few C), -10..50 C is practical.
+constexpr float TEMP_MIN_C          = -10.0f;
+constexpr float TEMP_MAX_C          =  50.0f;
+
+// my eyes (LEDs)
+constexpr int   LED_PWM_WRAP        = 1000;  // PWM counts per period
+constexpr int   LED_BRIGHTNESS      = 100;   // 0..1000, 100 = 10%
+
+// config.hpp, under the test values
+constexpr bool  USE_TEST_TEMPS      = false;  // true ONLY for testing
+constexpr float test_temps[]        = {23.4f, 15.0f, 10.0f, 30.0f, 32.0f};
+constexpr int   test_temps_len      = sizeof(test_temps) / sizeof(test_temps[0]);
+
+
 
 #endif
