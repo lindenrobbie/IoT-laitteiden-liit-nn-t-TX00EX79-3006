@@ -1,7 +1,7 @@
 #pragma once
 #include "pico/stdlib.h"
 
-// Debounced active-low button. pressed() is true once per press.
+// active low button with debounce
 class Button
 {
 public:

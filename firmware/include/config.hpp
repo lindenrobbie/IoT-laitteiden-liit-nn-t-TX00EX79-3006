@@ -32,4 +32,11 @@ constexpr int   test_temps_len      = sizeof(test_temps) / sizeof(test_temps[0])
 
 
 
+// network
+constexpr int   MQTT_RETRY_MS           = 5000;  // between attempts
+constexpr int   TCP_CONNECT_TIMEOUT_MS  = 5000;  // tcp handshake max
+constexpr int   MQTT_COMMAND_TIMEOUT_MS = 2000;  // paho max wait
+constexpr int   MQTT_KEEPALIVE_S        = 10;
+constexpr int   MQTT_YIELD_MS           = 10;    // paho yield per loop
+
 #endif

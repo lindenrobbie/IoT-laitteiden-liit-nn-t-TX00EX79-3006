@@ -9,8 +9,8 @@
 #include "ui.hpp"
 #include "secrets.hpp"
 #include <alarm_logic/alarm_logic.hpp>
+#include "mqtt_link.hpp"
 #include <pico_mqtt/IPStack.h>
-#include <pico/cyw43_arch.h>
 #include <pico_i2c/PicoI2CBus.h>
 #include <pico_i2c/PicoI2CDevice.h>
 #include <pico_display/ssd1306.h>
@@ -35,28 +35,14 @@ int main()
     QuadratureEncoder encoder(pio0, 0, board::encoder_a);
     encoder.init();
 
-    // Task A: Wi-Fi join (blocks until joined or timeout)
+    // network, wifi join blocks max 30 s
     display.fill(0);
     display.text("WiFi...", 0, 0);
     display.show();
 
     IPStack ipstack(WIFI_SSID, WIFI_PASSWORD);
-
-    bool wifiUp = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA)
-                  == CYW43_LINK_UP;
-    display.fill(0);
-    if (wifiUp)
-    {
-        printf("WiFi UP\n");
-        printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
-        display.text("WiFi OK", 0, 0);
-    }
-    else
-    {
-        printf("WiFi FAILED\n");
-        display.text("WiFi FAIL", 0, 0);
-    }
-    display.show();
+    MqttClient client(ipstack, MQTT_COMMAND_TIMEOUT_MS);
+    MqttLink link(&ipstack, &client);
 
     // state
     DeviceState state(LOW_TEMP_C, HIGH_TEMP_C);
@@ -69,32 +55,56 @@ int main()
 
     while (true)
     {
-        // 1. buttons
-        if (btnLow.pressed())  { ui.select_low(state);  dirty = true; }
-        if (btnHigh.pressed()) { ui.select_high(state); dirty = true; }
-        if (btnOk.pressed())   { ui.confirm(state);     dirty = true; }
+        // 0. network
+        link.poll();
 
-        // 2. knob
-        uint8_t step;
-        while (encoder.buffer().pop(step))
+        // 1. buttons
+        bool lowPressed = btnLow.pressed();
+        bool highPressed = btnHigh.pressed();
+        bool okPressed = btnOk.pressed();
+
+        if (lowPressed)
         {
-            ui.turn(static_cast<int8_t>(step));
+            ui.select_low(state);
+            dirty = true;
+        }
+        if (highPressed)
+        {
+            ui.select_high(state);
+            dirty = true;
+        }
+        if (okPressed)
+        {
+            ui.confirm(state);
             dirty = true;
         }
 
-        // 3. temperature sample + reject message timeout
-        if (time_reached(nextSample))
+        // 2. knob
+        uint8_t step;
+        bool gotStep = encoder.buffer().pop(step);
+        while (gotStep)
+        {
+            int8_t direction = (int8_t)step;
+            ui.turn(direction);
+            dirty = true;
+            gotStep = encoder.buffer().pop(step);
+        }
+
+        // 3. temp + reject timer
+        bool sampleDue = time_reached(nextSample);
+        if (sampleDue)
         {
             nextSample = delayed_by_ms(nextSample, 500);
             temperatureC = sensor.read_c();
             dirty = true;
         }
-        if (ui.reject_expired())
+        bool rejectDone = ui.reject_expired();
+        if (rejectDone)
         {
             dirty = true;
         }
 
-        // 4. outputs: on change
+        // 4. outputs
         if (dirty)
         {
             dirty = false;
@@ -105,15 +115,14 @@ int main()
                 testIndex = (testIndex + 1) % test_temps_len;
             }
 
-            alarm_logic::Status status = alarm_logic::evaluate
-            (
-                temperatureC, state.low(), state.high()
-            );
+            float low = state.low();
+            float high = state.high();
+
+            alarm_logic::Status status = alarm_logic::evaluate(temperatureC, low, high);
             leds.show(status);
 
             const char* label = alarm_logic::to_string(status);
-            printf("T=%.1f low=%.1f high=%.1f -> %s\n",
-                   temperatureC, state.low(), state.high(), label);
+            printf("T=%.1f low=%.1f high=%.1f -> %s\n", temperatureC, low, high, label);
 
             ui.update_rejected();
             ui.render(display, temperatureC, label, state);

@@ -2,7 +2,7 @@
 #include "pico/stdlib.h"
 #include <alarm_logic/alarm_logic.hpp>
 
-// Three PWM-dimmed status LEDs.
+// status leds (pwm dimmed)
 class Leds
 {
 public:

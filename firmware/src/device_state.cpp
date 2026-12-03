@@ -2,12 +2,18 @@
 #include "config.hpp"
 
 DeviceState::DeviceState(float low, float high)
-    : low_(low), high_(high) {}
+{
+    low_ = low;
+    high_ = high;
+}
 
 bool DeviceState::apply(float low, float high)
 {
-    bool inRange = low >= TEMP_MIN_C && high <= TEMP_MAX_C;
-    if (!inRange || !(low < high))
+    bool lowInRange = low >= TEMP_MIN_C;
+    bool highInRange = high <= TEMP_MAX_C;
+    bool lowBelowHigh = low < high;
+    bool valid = lowInRange && highInRange && lowBelowHigh;
+    if (!valid)
     {
         return false;
     }

@@ -1,12 +1,12 @@
 #pragma once
 
-// The applied alarm thresholds. The one place they are validated and set.
+// applied alarm limits, only apply() changes them
 class DeviceState
 {
 public:
     DeviceState(float low, float high);
 
-    // true = applied, false = rejected (state unchanged)
+    // false = rejected, nothing changes
     bool apply(float low, float high);
 
     float low() const  { return low_; }

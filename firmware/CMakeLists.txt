@@ -34,6 +34,7 @@ add_executable(iot_device
       src/temp_sensor.cpp
       src/device_state.cpp
       src/ui.cpp
+      src/mqtt_link.cpp
       ${PAHO_SRC}/MQTTPacket.c
       ${PAHO_SRC}/MQTTFormat.c
       ${PAHO_SRC}/MQTTSerializePublish.c
