@@ -103,7 +103,10 @@ void MqttLink::poll()
     }
     else if (state_ == State::MqttConnected)
     {
-        client_->yield(MQTT_YIELD_MS);   // read incoming messages + keepalive
+        // read incoming messages + keepalive ping.
+        // fails if the broker stops answering pings (silent death)
+        int yieldResult = client_->yield(MQTT_YIELD_MS);
+        bool yieldOk = yieldResult == 0;
 
         bool tcpAlive = tcp_up();
         bool mqttAlive = client_->isConnected();
@@ -115,6 +118,10 @@ void MqttLink::poll()
         else if (!mqttAlive)
         {
             drop("MQTT session lost");
+        }
+        else if (!yieldOk)
+        {
+            drop("MQTT keepalive/read failed");
         }
     }
 }

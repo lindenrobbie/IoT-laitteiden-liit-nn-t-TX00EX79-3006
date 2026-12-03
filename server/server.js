@@ -119,7 +119,7 @@
 
       const payload = JSON.stringify({ lowAlarmC, highAlarmC });
 
-      client.publish('iot/pico1/alarms/set', payload, (err) => {
+      client.publish('iot/pico1/alarms/set', payload, { qos: 1 }, (err) => {
           if (err) {
               return res.status(500).json({ error: 'Publish failed' });
           }
