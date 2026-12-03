@@ -20,9 +20,8 @@
 
   WIN_OCD="/mnt/c/pico/openocd"   # wsl: windows openocd install
 
-  LIBS_DIR="libs/pico-libs"
-  LIBS_URL="https://gitlab.metropolia.fi/josephh/pico-libs.git"
-  LIBS_REV="70eddfefcc7dcc64f44a26d71a4cd8e7bbe6c607"   # same as README
+  LIBS_DIR="libs/pico-libs"   # git submodule, commit pinned by the repo
+  PAHO_URL="https://github.com/eclipse-paho/paho.mqtt.embedded-c.git"
 
   # ---------- helpers ----------
   usage()
@@ -57,10 +56,13 @@
 
   ensure_libs()
   {
-      [ -d "$LIBS_DIR" ] && return
-      echo "cloning pico-libs @ ${LIBS_REV:0:7}"
-      git clone -q "$LIBS_URL" "$LIBS_DIR"
-      git -C "$LIBS_DIR" checkout -q "$LIBS_REV"
+      [ -f "$LIBS_DIR/pico-mqtt/paho.mqtt.embedded-c/MQTTPacket/src/MQTTPacket.c" ] && return
+      echo "init pico-libs submodule"
+      git submodule update --init "$LIBS_DIR"
+      # paho url inside pico-libs is ssh, use https instead (see README)
+      git -C "$LIBS_DIR" submodule init
+      git -C "$LIBS_DIR" config submodule.pico-mqtt/paho.mqtt.embedded-c.url "$PAHO_URL"
+      git -C "$LIBS_DIR" submodule update --recursive
   }
 
   # ---------- commands ----------

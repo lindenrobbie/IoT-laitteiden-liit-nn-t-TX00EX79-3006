@@ -150,9 +150,21 @@ npm start
 Only on a trusted network (school MP-IOT / own hotspot).
 
 ### pico-libs
-Cloned by `build.sh` into `firmware/libs/pico-libs` (git-ignored), with
-its nested Paho submodule:
-https://gitlab.metropolia.fi/josephh/pico-libs.git commit 70eddfe.
+Git submodule at `firmware/libs/pico-libs`
+(https://gitlab.metropolia.fi/josephh/pico-libs.git, commit 70eddfe),
+with its nested Paho submodule `pico-mqtt/paho.mqtt.embedded-c`.
+
+The Paho URL in pico-libs' `.gitmodules` is SSH
+(`git@github.com:eclipse-paho/...`), which needs a GitHub SSH key.
+Changed to HTTPS locally before the recursive update:
+```bash
+git submodule update --init firmware/libs/pico-libs
+git -C firmware/libs/pico-libs submodule init
+git -C firmware/libs/pico-libs config submodule.pico-mqtt/paho.mqtt.embedded-c.url https://github.com/eclipse-paho/paho.mqtt.embedded-c.git
+git -C firmware/libs/pico-libs submodule update --recursive
+```
+`build.sh` does this automatically if the submodule is missing.
+
 CMake uses the `pico_mqtt` target (IPStack.cpp, Countdown.cpp) and adds
 the 7 Paho MQTTPacket .c files to the executable, since `pico_mqtt`
 does not compile them.

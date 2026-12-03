@@ -1,0 +1,3 @@
+[submodule "firmware/libs/pico-libs"]
+	path = firmware/libs/pico-libs
+	url = https://gitlab.metropolia.fi/josephh/pico-libs.git

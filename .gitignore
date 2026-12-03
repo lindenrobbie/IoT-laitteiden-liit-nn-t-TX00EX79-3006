@@ -12,9 +12,6 @@ npm-debug.log*
 # firmware build output (any build folder, pico2w, picow, etc)
 firmware/build*/
 
-# course library repo, cloned separately (url + revision go in the readme)
-firmware/libs/pico-libs/
-
 # windows download markers
 *:Zone.Identifier
 
