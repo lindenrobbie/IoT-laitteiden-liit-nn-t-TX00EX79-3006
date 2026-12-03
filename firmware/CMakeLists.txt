@@ -29,6 +29,11 @@ set(PAHO_SRC ${CMAKE_CURRENT_SOURCE_DIR}/libs/pico-libs/pico-mqtt/paho.mqtt.embe
 
 add_executable(iot_device
       src/main.cpp
+      src/button.cpp
+      src/leds.cpp
+      src/temp_sensor.cpp
+      src/device_state.cpp
+      src/ui.cpp
       ${PAHO_SRC}/MQTTPacket.c
       ${PAHO_SRC}/MQTTFormat.c
       ${PAHO_SRC}/MQTTSerializePublish.c
@@ -48,6 +53,7 @@ target_link_libraries(iot_device PRIVATE
       hardware_gpio
       hardware_pwm
       pio_encoder
+      pico_mqtt
   )
 
 
