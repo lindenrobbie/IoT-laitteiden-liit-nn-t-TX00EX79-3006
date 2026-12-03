@@ -35,7 +35,7 @@ int main()
     QuadratureEncoder encoder(pio0, 0, board::encoder_a);
     encoder.init();
 
-    // Task A: Wi-Fi join (IPStack ctor blocks until joined or timeout)
+    // Task A: Wi-Fi join (blocks until joined or timeout)
     display.fill(0);
     display.text("WiFi...", 0, 0);
     display.show();
@@ -44,10 +44,18 @@ int main()
 
     bool wifiUp = cyw43_tcpip_link_status(&cyw43_state, CYW43_ITF_STA)
                   == CYW43_LINK_UP;
-    printf("WiFi %s\n", wifiUp ? "UP" : "FAILED");
-
     display.fill(0);
-    display.text(wifiUp ? "WiFi OK" : "WiFi FAIL", 0, 0);
+    if (wifiUp)
+    {
+        printf("WiFi UP\n");
+        printf("IP: %s\n", ip4addr_ntoa(netif_ip4_addr(netif_default)));
+        display.text("WiFi OK", 0, 0);
+    }
+    else
+    {
+        printf("WiFi FAILED\n");
+        display.text("WiFi FAIL", 0, 0);
+    }
     display.show();
 
     // state

@@ -21,7 +21,11 @@ void Leds::init(uint pin)
 
 void Leds::set(uint pin, bool on)
 {
-    int level = on ? LED_BRIGHTNESS : 0;
+    int level = 0;
+    if (on)
+    {
+        level = LED_BRIGHTNESS;
+    }
     if (!board::led_active_high)
     {
         level = LED_PWM_WRAP - level;

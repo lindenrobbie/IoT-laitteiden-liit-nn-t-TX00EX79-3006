@@ -20,8 +20,16 @@ void Ui::select_high(const DeviceState& state)
 
 void Ui::confirm(DeviceState& state)
 {
-    float newLow  = (field_ == Field::Low)  ? draft_ : state.low();
-    float newHigh = (field_ == Field::High) ? draft_ : state.high();
+    float newLow = state.low();
+    float newHigh = state.high();
+    if (field_ == Field::Low)
+    {
+        newLow = draft_;
+    }
+    else
+    {
+        newHigh = draft_;
+    }
 
     if (state.apply(newLow, newHigh))
     {
@@ -63,8 +71,12 @@ void Ui::render(ssd1306& display, float tempC, const char* label,
     }
     else
     {
-        std::snprintf(edit, sizeof(edit), "Edit %s: %.1f",
-                      field_ == Field::Low ? "LOW" : "HIGH", draft_);
+        const char* fieldName = "HIGH";
+        if (field_ == Field::Low)
+        {
+            fieldName = "LOW";
+        }
+        std::snprintf(edit, sizeof(edit), "Edit %s: %.1f", fieldName, draft_);
     }
 
     std::snprintf(reading, sizeof(reading), "%.1f C", tempC);
