@@ -25,10 +25,6 @@ constexpr float TEMP_MAX_C          =  50.0f;
 constexpr int   LED_PWM_WRAP        = 1000;  // PWM counts per period
 constexpr int   LED_BRIGHTNESS      = 100;   // 0..1000, 100 = 10%
 
-// config.hpp, under the test values
-constexpr bool  USE_TEST_TEMPS      = false;  // true ONLY for testing
-constexpr float test_temps[]        = {23.4f, 15.0f, 10.0f, 30.0f, 32.0f};
-constexpr int   test_temps_len      = sizeof(test_temps) / sizeof(test_temps[0]);
 
 
 
@@ -37,6 +33,7 @@ constexpr int   MQTT_RETRY_MS           = 5000;  // between attempts
 constexpr int   TCP_CONNECT_TIMEOUT_MS  = 5000;  // tcp handshake max
 constexpr int   MQTT_COMMAND_TIMEOUT_MS = 2000;  // paho max wait
 constexpr int   MQTT_KEEPALIVE_S        = 10;
-constexpr int   MQTT_YIELD_MS           = 10;    // paho yield per loop
+constexpr int   MQTT_YIELD_MS           = 10;
+constexpr int   TELEMETRY_MS            = 3000;  // task B    // paho yield per loop
 
 #endif

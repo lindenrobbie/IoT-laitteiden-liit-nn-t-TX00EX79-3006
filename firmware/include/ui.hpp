@@ -7,11 +7,12 @@
 class Ui
 {
 public:
-    explicit Ui(const DeviceState& state);
+    Ui(const DeviceState& state);
 
     void select_low(const DeviceState& state);
     void select_high(const DeviceState& state);
-    void confirm(DeviceState& state);   // apply draft
+    bool confirm(DeviceState& state);   // apply draft, true = applied
+    void reload(const DeviceState& state);  // draft = current applied value
     void turn(int8_t steps);            // encoder steps
 
     bool reject_expired() const;        // REJECTED shown long enough

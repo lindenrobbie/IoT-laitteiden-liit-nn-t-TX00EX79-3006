@@ -5,25 +5,39 @@
 #include "lwip/priv/tcp_priv.h"
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
+#include <math.h>
 
+constexpr char TELEMETRY_TOPIC[] = "iot/pico1/telemetry";
 constexpr char COMMAND_TOPIC[] = "iot/pico1/alarms/set";
+constexpr char REPORTED_TOPIC[] = "iot/pico1/alarms/reported";
 constexpr int MAX_PAYLOAD = 64;
+
+// last command from alarms/set, filled by on_alarm_command(),
+// read by take_command() in the main loop
+static bool commandWaiting = false;
+static bool commandValid = false;
+static float commandLow = 0;
+static float commandHigh = 0;
 
 // helper functions, defined at the bottom
 static tcp_pcb* find_broker_connection();
 static bool tcp_up();
 static bool tcp_open();
 static void on_alarm_command(MQTT::MessageData& data);
+static bool parse_alarm_command(const char* text, float* low, float* high);
+static bool read_number(const char* text, const char* key, float* value);
 
 
 // ---------- constructor ----------
 
 // runs once at boot, after IPStack has tried to join wifi.
 // checks if wifi worked, if not we never try tcp/mqtt
-MqttLink::MqttLink(IPStack* ipstack, MqttClient* client)
+MqttLink::MqttLink(IPStack* ipstack, MqttClient* client, DeviceState* state)
 {
     ipstack_ = ipstack;
     client_ = client;
+    deviceState_ = state;
     state_ = State::WifiDown;
     retryAt_ = get_absolute_time();
     tcpTimeoutAt_ = get_absolute_time();
@@ -123,7 +137,8 @@ void MqttLink::start_tcp()
     tcpTimeoutAt_ = make_timeout_time_ms(TCP_CONNECT_TIMEOUT_MS);
 }
 
-// step 3: tcp is up, log in to the broker and subscribe to alarms/set
+// step 3: tcp is up, log in to the broker, subscribe to alarms/set
+// and report the limits we are using right now
 void MqttLink::start_mqtt()
 {
     MQTTPacket_connectData options = MQTTPacket_connectData_initializer;
@@ -153,6 +168,7 @@ void MqttLink::start_mqtt()
     printf("SUBSCRIBE %s ok\n", COMMAND_TOPIC);
 
     state_ = State::MqttConnected;
+    publish_reported();
 }
 
 // something failed: close everything and try again after MQTT_RETRY_MS
@@ -186,11 +202,81 @@ void MqttLink::drop(const char* reason)
     retryAt_ = make_timeout_time_ms(MQTT_RETRY_MS);
 }
 
-// true when logged in to the broker (task B: only publish then)
+// true when logged in to the broker
 bool MqttLink::mqtt_up()
 {
     bool connected = state_ == State::MqttConnected;
     return connected;
+}
+
+// task B: send temperature + status, qos 0, not retained
+void MqttLink::publish_telemetry(float temperatureC, const char* alarmStatus)
+{
+    bool connected = mqtt_up();
+    if (!connected)
+    {
+        return;
+    }
+
+    char payload[MAX_PAYLOAD];
+    int length = snprintf(payload, sizeof(payload),
+                          "{\"temperatureC\":%.1f,\"alarmStatus\":\"%s\"}",
+                          temperatureC, alarmStatus);
+
+    int result = client_->publish(TELEMETRY_TOPIC, payload, length, MQTT::QOS0, false);
+    bool publishOk = result == 0;
+    if (publishOk)
+    {
+        printf("PUB telemetry %s\n", payload);
+    }
+    else
+    {
+        printf("PUB telemetry failed (%d)\n", result);
+    }
+}
+
+// send the limits the pico is really using, qos 1, retained.
+// called on connect, after an mqtt command and after a local confirm
+void MqttLink::publish_reported()
+{
+    bool connected = mqtt_up();
+    if (!connected)
+    {
+        return;
+    }
+
+    float low = deviceState_->low();
+    float high = deviceState_->high();
+
+    char payload[MAX_PAYLOAD];
+    int length = snprintf(payload, sizeof(payload),
+                          "{\"lowAlarmC\":%.2f,\"highAlarmC\":%.2f}", low, high);
+
+    int result = client_->publish(REPORTED_TOPIC, payload, length, MQTT::QOS1, true);
+    bool publishOk = result == 0;
+    if (publishOk)
+    {
+        printf("PUB reported %s\n", payload);
+    }
+    else
+    {
+        printf("PUB reported failed (%d)\n", result);
+    }
+}
+
+// task C: hand the last command to the main loop (once)
+bool MqttLink::take_command(float* low, float* high, bool* valid)
+{
+    if (!commandWaiting)
+    {
+        return false;
+    }
+
+    *low = commandLow;
+    *high = commandHigh;
+    *valid = commandValid;
+    commandWaiting = false;
+    return true;
 }
 
 
@@ -244,22 +330,117 @@ static bool tcp_open()
 }
 
 // paho calls this when a message arrives on alarms/set.
-// TODO task C: parse + apply, for now just print
+// only parses here, main loop applies it through DeviceState::apply()
 static void on_alarm_command(MQTT::MessageData& data)
 {
     MQTT::Message& message = data.message;
+    int length = (int)message.payloadlen;
+
+    commandWaiting = true;
+    commandValid = false;
 
     // payload has no '\0', copy it with its length
-    int length = (int)message.payloadlen;
     bool tooLong = length > MAX_PAYLOAD - 1;
     if (tooLong)
     {
-        length = MAX_PAYLOAD - 1;
+        printf("alarms/set rejected: too long (%d bytes)\n", length);
+        return;
     }
 
     char text[MAX_PAYLOAD];
     memcpy(text, message.payload, length);
     text[length] = '\0';
-
     printf("alarms/set received: %s\n", text);
+
+    float low = 0;
+    float high = 0;
+    bool parsed = parse_alarm_command(text, &low, &high);
+    if (!parsed)
+    {
+        printf("alarms/set rejected: bad json or missing field\n");
+        return;
+    }
+
+    commandLow = low;
+    commandHigh = high;
+    commandValid = true;
+}
+
+// expects {"lowAlarmC":<number>,"highAlarmC":<number>}
+// low < high and the range are checked later by DeviceState::apply()
+static bool parse_alarm_command(const char* text, float* low, float* high)
+{
+    // must look like a json object: { ... }
+    int length = strlen(text);
+    int first = 0;
+    while (first < length && text[first] == ' ')
+    {
+        first++;
+    }
+    int last = length - 1;
+    while (last >= 0 && text[last] == ' ')
+    {
+        last--;
+    }
+    bool hasBraces = first < last && text[first] == '{' && text[last] == '}';
+    if (!hasBraces)
+    {
+        return false;
+    }
+
+    bool gotLow = read_number(text, "\"lowAlarmC\"", low);
+    bool gotHigh = read_number(text, "\"highAlarmC\"", high);
+    bool bothOk = gotLow && gotHigh;
+    return bothOk;
+}
+
+// finds "key": <number> in text. false if missing, not a number or nan/inf
+static bool read_number(const char* text, const char* key, float* value)
+{
+    const char* found = strstr(text, key);
+    if (found == nullptr)
+    {
+        return false;
+    }
+
+    // skip the key and spaces, then we need a ':'
+    const char* position = found + strlen(key);
+    while (*position == ' ')
+    {
+        position++;
+    }
+    if (*position != ':')
+    {
+        return false;
+    }
+    position++;
+
+    char* end = nullptr;
+    float number = strtof(position, &end);
+
+    bool gotNumber = end != position;
+    if (!gotNumber)
+    {
+        return false;
+    }
+
+    // after the number only spaces, then ',' or '}' (rejects "15abc")
+    while (*end == ' ')
+    {
+        end++;
+    }
+    bool endsOk = *end == ',' || *end == '}';
+    if (!endsOk)
+    {
+        return false;
+    }
+
+    bool finite = isfinite(number);
+    if (!finite)
+    {
+        return false;
+    }
+
+    *value = number;
+    return true;
 }

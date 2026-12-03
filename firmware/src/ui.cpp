@@ -22,7 +22,7 @@ void Ui::select_high(const DeviceState& state)
     draft_ = state.high();
 }
 
-void Ui::confirm(DeviceState& state)
+bool Ui::confirm(DeviceState& state)
 {
     float newLow = state.low();
     float newHigh = state.high();
@@ -45,6 +45,20 @@ void Ui::confirm(DeviceState& state)
         printf("REJECTED: low %.1f high %.1f (range %.0f..%.0f, low<high)\n",
                newLow, newHigh, TEMP_MIN_C, TEMP_MAX_C);
         rejectUntil_ = make_timeout_time_ms(REJECT_MS);
+    }
+    return applied;
+}
+
+// limits changed from mqtt, drop the unconfirmed local edit
+void Ui::reload(const DeviceState& state)
+{
+    if (field_ == Field::Low)
+    {
+        draft_ = state.low();
+    }
+    else
+    {
+        draft_ = state.high();
     }
 }
 

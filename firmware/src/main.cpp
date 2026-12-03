@@ -40,23 +40,51 @@ int main()
     display.text("WiFi...", 0, 0);
     display.show();
 
-    IPStack ipstack(WIFI_SSID, WIFI_PASSWORD);
-    MqttClient client(ipstack, MQTT_COMMAND_TIMEOUT_MS);
-    MqttLink link(&ipstack, &client);
-
     // state
     DeviceState state(LOW_TEMP_C, HIGH_TEMP_C);
     Ui ui(state);
 
+    IPStack ipstack(WIFI_SSID, WIFI_PASSWORD);
+    MqttClient client(ipstack, MQTT_COMMAND_TIMEOUT_MS);
+    MqttLink link(&ipstack, &client, &state);
+
     float temperatureC = sensor.read_c();
     absolute_time_t nextSample = make_timeout_time_ms(500);
+    absolute_time_t nextTelemetry = make_timeout_time_ms(TELEMETRY_MS);
     bool dirty = false;
-    int testIndex = 0;
 
     while (true)
     {
         // 0. network
         link.poll();
+
+        // task C: command from the browser, same apply() as the buttons
+        float commandLow = 0;
+        float commandHigh = 0;
+        bool commandValid = false;
+        bool gotCommand = link.take_command(&commandLow, &commandHigh, &commandValid);
+        if (gotCommand)
+        {
+            bool applied = false;
+            if (commandValid)
+            {
+                applied = state.apply(commandLow, commandHigh);
+            }
+
+            if (applied)
+            {
+                printf("MQTT OK: low %.1f high %.1f\n", commandLow, commandHigh);
+                ui.reload(state);
+            }
+            else
+            {
+                float keptLow = state.low();
+                float keptHigh = state.high();
+                printf("MQTT REJECTED, keeping low %.1f high %.1f\n", keptLow, keptHigh);
+            }
+            link.publish_reported();   // always report what we really use
+            dirty = true;
+        }
 
         // 1. buttons
         bool lowPressed = btnLow.pressed();
@@ -75,7 +103,11 @@ int main()
         }
         if (okPressed)
         {
-            ui.confirm(state);
+            bool applied = ui.confirm(state);
+            if (applied)
+            {
+                link.publish_reported();   // task D
+            }
             dirty = true;
         }
 
@@ -104,16 +136,22 @@ int main()
             dirty = true;
         }
 
+        // task B: telemetry every 3 s, same temp + evaluate() as the oled
+        bool telemetryDue = time_reached(nextTelemetry);
+        if (telemetryDue)
+        {
+            nextTelemetry = delayed_by_ms(nextTelemetry, TELEMETRY_MS);
+            float low = state.low();
+            float high = state.high();
+            alarm_logic::Status status = alarm_logic::evaluate(temperatureC, low, high);
+            const char* label = alarm_logic::to_string(status);
+            link.publish_telemetry(temperatureC, label);
+        }
+
         // 4. outputs
         if (dirty)
         {
             dirty = false;
-
-            if (USE_TEST_TEMPS)
-            {
-                temperatureC = test_temps[testIndex];
-                testIndex = (testIndex + 1) % test_temps_len;
-            }
 
             float low = state.low();
             float high = state.high();
@@ -122,7 +160,6 @@ int main()
             leds.show(status);
 
             const char* label = alarm_logic::to_string(status);
-            printf("T=%.1f low=%.1f high=%.1f -> %s\n", temperatureC, low, high, label);
 
             ui.update_rejected();
             ui.render(display, temperatureC, label, state);
