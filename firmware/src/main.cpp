@@ -125,6 +125,21 @@ static void render
     display.show();
 }
 
+static float read_temp_c()
+{
+    const float conversion_factor = 3.3f / (1 << 12);
+    uint16_t raw = adc_read();
+    float voltage = conversion_factor * raw;
+    return 27.0f - (voltage - 0.706f) / 0.001721f;
+}
+
+/* static float next_test_temp(int& index)
+{
+    float t = test_temps[index];
+    index = (index + 1) % test_temps_len;
+    return t;
+} */
+
 
 int main() 
 {
@@ -160,6 +175,10 @@ int main()
     absolute_time_t nextDraw = get_absolute_time();
     bool dirty = false;
 
+    // new shit
+    float temperatureC = read_temp_c();
+    absolute_time_t nextSample = make_timeout_time_ms(500);
+
     // test shi
     int testIndex = 0;
 
@@ -173,12 +192,14 @@ int main()
             ui.draft = ui.confirmedLow;
             dirty = true;
         }
+
         if (button_pressed(btnHigh))
         {
             ui.field = Field::High;
             ui.draft = ui.confirmedHigh;
             dirty = true;
         }
+
         if (button_pressed(btnOk))
         {
             float newLow  = (ui.field == Field::Low)  ? ui.draft : ui.confirmedLow;
@@ -208,16 +229,23 @@ int main()
             dirty = true;
         }
 
+        // new shit
+        if (time_reached(nextSample))
+        {
+            nextSample = delayed_by_ms(nextSample, 500);
+            temperatureC = read_temp_c();
+            dirty = true;
+        }
+        if (ui.rejected && time_reached(rejectUntil))
+        {
+            dirty = true;
+        }
+
         // 3. draw: on change or every 2 s
-        if (dirty || absolute_time_diff_us(get_absolute_time(), nextDraw) <= 0)
+        if (dirty)
         {
             dirty = false;
             nextDraw = delayed_by_ms(get_absolute_time(), SHOW_MS);
-
-            const float conversion_factor = 3.3f / (1 << 12);
-            uint16_t raw = adc_read();
-            float voltage = conversion_factor * raw;
-            float temperatureC = 27.0f - (voltage - 0.706f) / 0.001721f;
 
             if (USE_TEST_TEMPS)
             {
